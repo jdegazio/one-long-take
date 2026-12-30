@@ -1,4 +1,4 @@
-# One Long Take: notes for Claude Code
+# Wayne and Grant's: notes for Claude Code
 
 A phone-first audio recorder and editor. The owner uses it on an iPhone to make one long MP3 to upload into Suno. The whole point is that it is stupidly simple, so do not add tools, menus or settings unless asked.
 
@@ -9,6 +9,8 @@ A phone-first audio recorder and editor. The owner uses it on an iPhone to make 
 - `tests/phone_test.py`: runs the app in a simulated phone. Needs Python, `pip install playwright` and `playwright install chromium`.
 
 ## How it works
+- The app is called Wayne and Grant's. The repo, web address and IndexedDB are still called `one-long-take`: renaming those would break the link or lose recordings.
+- On the strip, one finger moves the pin (slide sideways, or touch and hold and then go anywhere), a quick swipe up or down scrolls, and two fingers select what is between them. Zoom is the + and − buttons only.
 - Audio is never changed. The strip is a list of pieces `{s: source id, a, b}`, and every edit makes a new list, which is why undo is cheap.
 - Work is saved in IndexedDB (`one-long-take`). Keep the store names and shapes, or convert old data, so nobody loses a recording.
 - Buttons that cannot do anything are hidden, not greyed out (`paint()`).

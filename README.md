@@ -1,4 +1,4 @@
-# One Long Take
+# Wayne and Grant's
 
 A very simple audio recorder and editor for a phone. Record, pause, restart, cut, copy, paste, add files, and save one long MP3.
 

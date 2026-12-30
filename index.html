@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>One Long Take</title>
+<title>Wayne and Grant's</title>
 <meta name="claude:search" content="A very simple audio recorder and editor for a phone. Record, pause, restart a take, then cut, copy, paste, delete or add audio files, and save it all as one long MP3. Sound is shown as lines of coloured waveform that read like text, above chunky tape-recorder keys on sky blue. Like a tiny Audacity or voice memo editor.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#8fd0ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b4a75" media="(prefers-color-scheme: dark)">
-<meta name="apple-mobile-web-app-title" content="Long Take">
+<meta name="apple-mobile-web-app-title" content="Wayne & Grant">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -58,7 +58,7 @@ header .sq{width:48px;padding:0}
 #save{margin-left:auto;background:var(--ink);color:var(--paper);padding:0 18px;font-weight:700;font-size:16px}
 </style>
 <header class="wrap">
-  <b id="brand">One Long Take</b>
+  <b id="brand">Wayne and Grant's</b>
   <button class="key" id="new">New</button>
   <button class="key sq" id="bUndo" aria-label="Undo"><svg class="i"><use href="#undo"/></svg></button>
   <button class="key sq" id="bRedo" aria-label="Redo"><svg class="i"><use href="#redo"/></svg></button>
@@ -74,12 +74,14 @@ main{flex:1;min-height:0;background:var(--paper);display:flex;flex-direction:col
 #zoom button{width:48px;height:48px;border-radius:12px;font-size:26px;line-height:1;font-weight:700}
 #zoom button:disabled{opacity:.3}
 #tape{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;outline-offset:-3px}
-#rows{position:relative;padding:22px 0 6px;touch-action:pan-y;cursor:text}
+#tape>.wrap{min-height:100%;touch-action:pan-y}
+#rows{position:relative;padding:22px 0 6px;cursor:text}
 .row{height:78px;position:relative}
 .row canvas{position:absolute;left:46px;top:5px;height:64px}
 .row span{position:absolute;left:0;width:38px;text-align:right;top:26px;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
 #cur{position:absolute;width:3px;margin-left:-1.5px;height:78px;background:var(--rec);border-radius:2px;pointer-events:none;left:0;top:0}
 #cur::before{content:"";position:absolute;left:-5px;top:-5px;width:13px;height:13px;border-radius:50%;background:var(--rec)}
+#cur.held{width:5px;margin-left:-2.5px}#cur.held::before{left:-4px;transform:scale(1.9)}
 .grab{position:absolute;width:56px;height:92px;margin-left:-28px;touch-action:none;cursor:ew-resize;left:0;top:0;z-index:2}
 .grab::before{content:"";position:absolute;left:26px;top:7px;bottom:7px;width:4px;background:var(--ink)}
 .grab::after{content:"";position:absolute;left:14px;width:28px;height:28px;border-radius:50%;background:var(--ink)}
@@ -94,7 +96,7 @@ main{flex:1;min-height:0;background:var(--paper);display:flex;flex-direction:col
   <div id="tape" tabindex="0" role="group" aria-label="Your recording. Arrow keys move the cursor, Shift and arrows select." hidden>
     <div class="wrap">
       <div id="rows"><div id="cur"></div><div class="grab" id="ga" hidden></div><div class="grab" id="gb" hidden></div></div>
-      <p id="tip">Tap to move the cursor. Drag sideways, or press Select, to pick a part. Pinch to zoom.<span id="mute" hidden> No sound? Turn silent mode off.</span></p>
+      <p id="tip">Slide a finger, or touch and hold, to move the red pin. To pick a part, put two fingers on it or press Select, then drag the dots.<span id="mute" hidden> No sound? Turn silent mode off.</span></p>
     </div>
   </div>
   <style>
@@ -360,38 +362,60 @@ function marks() {
 }
 function reveal(smooth = true) { const y = spot(cur)[1], h = tape.clientHeight; if (y < tape.scrollTop + 4 || y + PITCH > tape.scrollTop + h) tape.scrollTo({ top: Math.max(0, y - h * .3), behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
 
-/* ---------- touch: tap, drag, double-tap ---------- */
-const sampleAt = (cx, cy) => { const b = rowsEl.getBoundingClientRect(), r = Math.floor((cy - b.top - TOP) / PITCH); if (r < 0) return 0; if (r >= rows.length) return total(); return Math.round(Math.min(total(), (r + Math.min(1, Math.max(0, (cx - b.left - GUT) / W))) * spr)); };
-const fingers = new Map(); let pinch = 0;
-const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-let drag = null, lastTap = { t: 0 }, roll = 0;
-rowsEl.addEventListener('pointerdown', e => {
+/* ---------- touch: one finger moves the pin, two fingers pick a part ---------- */
+// A finger above or below the strip stays on the nearest line, so the pin never leaps to the start or end.
+const sampleAt = (cx, cy, pin) => { const b = rowsEl.getBoundingClientRect(), r = Math.max(0, Math.min(rows.length - 1, Math.floor((cy - b.top - TOP) / PITCH))), s = Math.round((r + Math.min(1, Math.max(0, (cx - b.left - GUT) / W))) * spr); return Math.min(total(), pin ? Math.min(s, (r + 1) * spr - 1) : s); };
+const HOLD = 220, SLIDE = 8;                         // ms before a still finger picks up the pin, px before a moving one does
+const area = tape.firstElementChild, fingers = new Map();
+let drag = null, two = false, lastTap = { t: 0 }, roll = 0;
+const dropDrag = () => { clearTimeout(drag?.hold); drag = null; $('cur').classList.remove('held'); };
+area.addEventListener('pointerdown', e => {
+  if (e.button) return;
+  if (e.isPrimary) { fingers.clear(); two = false; dropDrag(); }       // first finger down: forget anything left over
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (fingers.size === 2) { drag = null; pinch = gap(); return; }
-  if (e.button || drag || fingers.size > 2) return;
+  if (fingers.size === 2) { dropDrag(); stop(); two = true; between(); return; }
+  if (two || drag || fingers.size > 2 || !rowsEl.contains(e.target)) return;
   const g = e.target.closest('.grab');
-  if (g) { drag = { id: e.pointerId, fix: g.id === 'ga' ? sel.b : sel.a, on: true }; e.preventDefault(); }
-  else drag = { id: e.pointerId, fix: sampleAt(e.clientX, e.clientY), x: e.clientX, y: e.clientY, on: false };
-  drag.ox = drag.oy = 0;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: 0, oy: 0, pin: !g, on: !!g };
   if (g) {                                           // keep hold of the handle where the thumb landed, so it never jumps
+    drag.fix = g.id === 'ga' ? sel.b : sel.a; e.preventDefault();
     const b = rowsEl.getBoundingClientRect(), [x, y] = spot(g.id === 'ga' ? sel.a : sel.b, g.id === 'gb');
     drag.ox = b.left + x - e.clientX; drag.oy = b.top + y + PITCH / 2 - e.clientY;
-  }
-  drag.px = e.clientX + drag.ox; drag.py = e.clientY + drag.oy;
-  if (g) rowsEl.setPointerCapture(e.pointerId);
+    rowsEl.setPointerCapture(e.pointerId);
+  } else drag.hold = setTimeout(() => { pickUp(); pull(); }, HOLD);
+  drag.px = e.clientX + drag.ox; drag.py = drag.y0 = e.clientY + drag.oy;
 });
-const pull = () => { const s = sampleAt(drag.px, drag.py), a = Math.min(s, drag.fix), b = Math.max(s, drag.fix); if (b > a) { sel = { a, b }; cur = a; } paint(); };
-rowsEl.addEventListener('pointermove', e => {
-  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pinch && fingers.size === 2) { const d = gap(), f = d / pinch; if (f > 1.45 || f < .69) { pinch = d; setZoom(zoom + (f > 1 ? -1 : 1)); } return; }
+function pickUp() {                                  // the pin is now stuck to the finger
+  clearTimeout(drag.hold); drag.on = true; drag.was = !!playing; lastTap = { t: 0 };
+  stop(); sel = null; $('cur').classList.add('held'); rowsEl.setPointerCapture(drag.id); paint();
+}
+function between() {                                 // select what lies between two fingers
+  const [a, b] = [...fingers.values()].map(p => sampleAt(...p)).sort((x, y) => x - y);
+  if (b > a) { sel = { a, b }; cur = a; } paint();
+}
+function pull() {
+  if (drag.pin) { cur = sampleAt(drag.px, drag.py, true); marks(); $('recwhere').textContent = whereTo(); return; }
+  const s = sampleAt(drag.px, drag.py), a = Math.min(s, drag.fix), b = Math.max(s, drag.fix); if (b > a) { sel = { a, b }; cur = a; } paint();
+}
+area.addEventListener('pointermove', e => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (two) { if (fingers.size === 2) between(); return; }
   if (!drag || e.pointerId !== drag.id) return;
   drag.px = e.clientX + drag.ox; drag.py = e.clientY + drag.oy;
-  if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return; drag.on = true; stop(); rowsEl.setPointerCapture(e.pointerId); }
+  if (!drag.on) {
+    const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
+    if (Math.max(dx, dy) < SLIDE) return;
+    if (e.pointerType !== 'mouse' && dy >= dx) return dropDrag();      // a quick swipe up or down scrolls
+    pickUp();
+  }
   pull(); if (!roll) roll = requestAnimationFrame(edge);
 });
+// Once the pin or a selection is being moved, stop the page scrolling under the finger.
+area.addEventListener('touchmove', e => { if ((two || drag?.on) && e.cancelable) e.preventDefault(); }, { passive: false });
 function edge() {                                    // scroll when a drag reaches the top or bottom
   roll = 0; if (!drag?.on) return;
-  const b = tape.getBoundingClientRect(), v = drag.py < b.top + 36 ? -7 : drag.py > b.bottom - 36 ? 7 : 0;
+  const b = tape.getBoundingClientRect(), v = drag.py < b.top + 36 && drag.py < drag.y0 - 10 ? -7 : drag.py > b.bottom - 36 && drag.py > drag.y0 + 10 ? 7 : 0;
   if (v) { tape.scrollTop += v; pull(); roll = requestAnimationFrame(edge); }
 }
 function grabPiece(s) {                              // select the whole piece at this spot
@@ -400,18 +424,19 @@ function grabPiece(s) {                              // select the whole piece a
   paint(); reveal();
 }
 function letGo(e) {
-  fingers.delete(e.pointerId); if (fingers.size < 2) pinch = 0;
+  if (!fingers.delete(e.pointerId)) return;
+  if (two) { if (fingers.size) keep(); else two = false; return; }
   if (!drag || e.pointerId !== drag.id) return;
-  const d = drag; drag = null;
-  if (d.on) { keep(); return; }
+  const d = drag; dropDrag();
+  if (d.on) { paint(); if (d.was && cur < total()) play(); keep(); return; }
   if (e.type === 'pointercancel') return;
-  const s = d.fix, again = e.timeStamp - lastTap.t < 380 && Math.hypot(d.x - lastTap.x, d.y - lastTap.y) < 28;
+  const s = sampleAt(d.x, d.y, true), again = e.timeStamp - lastTap.t < 380 && Math.hypot(d.x - lastTap.x, d.y - lastTap.y) < 28;
   lastTap = { t: again ? 0 : e.timeStamp, x: d.x, y: d.y };
   if (again) return grabPiece(s);
   const was = playing; stop(); sel = null; cur = s; paint(); keep();
   if (was && s < total()) play();
 }
-rowsEl.addEventListener('pointerup', letGo); rowsEl.addEventListener('pointercancel', letGo);
+addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
 rowsEl.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('gesturestart', e => e.preventDefault());   // stop iPhone zooming the whole page
 
@@ -546,7 +571,7 @@ async function make() {
     $('note').textContent = `${fmt(n)} long, ${(b.size / 1048576).toFixed(1)} MB.` + (n > 480 * SR ? ' That is over 8 minutes, which is more than some Suno plans accept.' : n > 60 * SR ? ' Suno limits upload length by plan, so check yours if it refuses the file.' : '');
   } catch { if (me === job) { $('prog').hidden = true; $('note').textContent = 'The MP3 could not be made. Close other apps and try again.'; go.textContent = 'Try again'; go.disabled = false; } }
 }
-const safe = () => ($('fname').value.trim().replace(/\.mp3$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, '') || 'one-long-take') + '.mp3';
+const safe = () => ($('fname').value.trim().replace(/\.mp3$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, '') || 'wayne-and-grants') + '.mp3';
 async function saveOut() {
   if (!mp3) return make();
   const name = safe(), note = $('note');
@@ -571,7 +596,7 @@ function toast(msg, withUndo = false, ms = 4200) { const t = $('toast'); t.first
 function demo() {
   const tune = (notes, len, buzz) => { const n = Math.round(notes.length * len * SR), o = new Int16Array(n); let ph = 0; for (let i = 0; i < n; i++) { const t = i / SR, k = Math.floor(t / len), u = t - k * len, f = 220 * 2 ** (notes[k] / 12); ph += 2 * Math.PI * f * (1 + .006 * Math.sin(t * 34)) / SR; const env = Math.min(1, u * 30) * Math.exp(-u * (buzz ? 5 : 2.2)); o[i] = 15000 * env * (Math.sin(ph) + buzz * Math.sin(2 * ph) * .5 + .25 * Math.sin(3 * ph)) / (1.3 + buzz * .5); } return [o]; };
   commit([addSource(tune([0, 3, 7, 5, 3, 10, 7, 3, 5, 0], .62, 0)), addSource(tune([12, 12, 10, 7, 12, 15, 10, 7, 5, 7, 3, 0, 3, 5, 7, 7], .4, 1)), addSource(tune([0, -5, 3, -2, 5, 0], 1.1, .3))], 0);
-  toast('Three made-up pieces. Drag across one to select.');
+  toast('Three made-up pieces. Slide a finger to move the red pin.');
 }
 
 /* ---------- keys ---------- */
@@ -591,7 +616,7 @@ const act = {
   bAgain: () => { if (elapsed() < 3) return again(); R.was = R.mr.state; pauseRec(true); $('dAsk').showModal(); },
   aNo: () => $('dAsk').close(), aYes: () => { R.was = 'paused'; $('dAsk').close(); again(); },
   new: () => { commit([], 0); $('fname').value = ''; keep(); toast('Cleared.', true); },
-  save: () => { stop(); if (!$('fname').value) $('fname').value = 'one-long-take'; $('level').checked = level; $('dSave').showModal(); make(); },
+  save: () => { stop(); if (!$('fname').value) $('fname').value = 'wayne-and-grants'; $('level').checked = level; $('dSave').showModal(); make(); },
   sClose: () => $('dSave').close(), sGo: saveOut,
   mOk: () => $('dMic').close(), mFile: () => { $('dMic').close(); $('pick').click(); },
   zi: () => setZoom(zoom - 1), zo: () => setZoom(zoom + 1), demo
