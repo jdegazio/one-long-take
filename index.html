@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One Long Take</title>
+<meta name="claude:search" content="A very simple audio recorder and editor for a phone. Record, pause, restart a take, then cut, copy, paste, delete or add audio files, and save it all as one long MP3. Sound is shown as lines of coloured waveform that read like text, above chunky tape-recorder keys on sky blue. Like a tiny Audacity or voice memo editor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#8fd0ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b4a75" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Long Take">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--deck:#8fd0ff;--edge:#4f9fd8;--ink:#0f2440;--soft:#48617f;--paper:#fff;--key:#fff;--rec:#e0261b;--mark:#ffe14d;--line:#d9e6f2;--t0:#1463ff;--t1:#dc2f86;--t2:#008a68;--t3:#8a4dff;--t4:#b85c00}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--deck:#1b4a75;--edge:#0c2d4c;--ink:#eef6ff;--soft:#a9c4de;--paper:#0c1a29;--key:#2c69a0;--rec:#e8392d;--mark:#6a5c00;--line:#20374e;--t0:#6ea8ff;--t1:#ff7dbb;--t2:#3fd6a8;--t3:#b99aff;--t4:#ffae5c}}
+:root[data-theme=dark]{color-scheme:dark;--deck:#1b4a75;--edge:#0c2d4c;--ink:#eef6ff;--soft:#a9c4de;--paper:#0c1a29;--key:#2c69a0;--rec:#e8392d;--mark:#6a5c00;--line:#20374e;--t0:#6ea8ff;--t1:#ff7dbb;--t2:#3fd6a8;--t3:#b99aff;--t4:#ffae5c}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--deck);color:var(--ink);font:500 16px/1.45 ui-rounded,Rubik,system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.key{background:var(--key);border-radius:12px;box-shadow:0 4px 0 var(--edge);min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:14px;line-height:1.2}
+.key:active:not(:disabled),.key.down{transform:translateY(3px);box-shadow:0 1px 0 var(--edge)}
+.key:disabled{color:var(--soft);opacity:.5}
+.wrap{width:100%;max-width:720px;margin-inline:auto}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg hidden aria-hidden="true">
+<symbol id="undo" viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></symbol>
+<symbol id="redo" viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></symbol>
+<symbol id="cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8 20 18M8.5 16 20 6"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 5.5A1.5 1.5 0 0 0 14.500 4H6a2 2 0 0 0-2 2v8.500A1.500 1.500 0 0 0 5.500 16"/></symbol>
+<symbol id="paste" viewBox="0 0 24 24"><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="8" y="3" width="8" height="4" rx="1.500"/><path d="M12 11v6M9 14h6"/></symbol>
+<symbol id="del" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></symbol>
+<symbol id="start" viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z" fill="currentColor"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z" fill="currentColor"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+<symbol id="again" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5"/></symbol>
+<symbol id="sel" viewBox="0 0 24 24"><path d="M6 4v16M18 4v16M10 9v6M14 7v10"/><circle cx="6" cy="4" r="1.5" fill="currentColor"/><circle cx="18" cy="20" r="1.5" fill="currentColor"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="tick" viewBox="0 0 24 24"><path d="m5 13 5 5 9-11" stroke-width="3"/></symbol>
+</svg>
+
+<style>
+header{padding:10px 12px;display:flex;gap:8px;align-items:center;min-height:68px}
+#brand{font-size:20px;margin-right:auto}
+header .key{min-height:44px;padding:0 12px;flex-direction:row}
+header .sq{width:48px;padding:0}
+#save{margin-left:auto;background:var(--ink);color:var(--paper);padding:0 18px;font-weight:700;font-size:16px}
+</style>
+<header class="wrap">
+  <b id="brand">One Long Take</b>
+  <button class="key" id="new">New</button>
+  <button class="key sq" id="bUndo" aria-label="Undo"><svg class="i"><use href="#undo"/></svg></button>
+  <button class="key sq" id="bRedo" aria-label="Redo"><svg class="i"><use href="#redo"/></svg></button>
+  <button class="key" id="save">Save MP3</button>
+</header>
+
+<style>
+main{flex:1;min-height:0;background:var(--paper);display:flex;flex-direction:column;position:relative}
+#bar{display:flex;align-items:center;gap:8px;padding:8px 12px 4px;font-variant-numeric:tabular-nums}
+#now{font-size:24px;font-weight:700;line-height:1}
+#tot{color:var(--soft);font-size:15px}
+#zoom{margin-left:auto;display:flex;gap:4px}
+#zoom button{width:48px;height:48px;border-radius:12px;font-size:26px;line-height:1;font-weight:700}
+#zoom button:disabled{opacity:.3}
+#tape{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;outline-offset:-3px}
+#rows{position:relative;padding:22px 0 6px;touch-action:pan-y;cursor:text}
+.row{height:78px;position:relative}
+.row canvas{position:absolute;left:46px;top:5px;height:64px}
+.row span{position:absolute;left:0;width:38px;text-align:right;top:26px;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+#cur{position:absolute;width:3px;margin-left:-1.5px;height:78px;background:var(--rec);border-radius:2px;pointer-events:none;left:0;top:0}
+#cur::before{content:"";position:absolute;left:-5px;top:-5px;width:13px;height:13px;border-radius:50%;background:var(--rec)}
+.grab{position:absolute;width:56px;height:92px;margin-left:-28px;touch-action:none;cursor:ew-resize;left:0;top:0;z-index:2}
+.grab::before{content:"";position:absolute;left:26px;top:7px;bottom:7px;width:4px;background:var(--ink)}
+.grab::after{content:"";position:absolute;left:14px;width:28px;height:28px;border-radius:50%;background:var(--ink)}
+#ga::after{top:-9px}#gb::after{bottom:-9px}
+#tip{color:var(--soft);font-size:14px;padding:4px 16px 22px 46px;margin:0}
+</style>
+<main>
+  <div id="bar" class="wrap" hidden>
+    <span id="now">0:00.0</span><span id="tot"></span>
+    <span id="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button></span>
+  </div>
+  <div id="tape" tabindex="0" role="group" aria-label="Your recording. Arrow keys move the cursor, Shift and arrows select." hidden>
+    <div class="wrap">
+      <div id="rows"><div id="cur"></div><div class="grab" id="ga" hidden></div><div class="grab" id="gb" hidden></div></div>
+      <p id="tip">Tap to move the cursor. Drag sideways, or press Select, to pick a part. Pinch to zoom.<span id="mute" hidden> No sound? Turn silent mode off.</span></p>
+    </div>
+  </div>
+  <style>
+  #empty{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px 24px;gap:12px}
+  #empty svg{width:min(270px,64vw);height:auto;flex:0 1 auto;min-height:90px}
+  #empty h1{font-size:34px;line-height:1.05;margin:6px 0 0;font-weight:700}
+  #empty p{margin:0;max-width:30ch;color:var(--soft)}
+  #empty.on :is(#home,#demo,#install){display:none}
+  #empty #home{background:var(--mark);color:var(--ink);border-radius:14px;padding:10px 16px;font-size:15px;max-width:34ch}
+  .link{text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0 12px}
+  </style>
+  <div id="empty">
+    <svg viewBox="0 0 270 172" aria-hidden="true">
+      <rect x="3" y="3" width="264" height="166" rx="18" fill="var(--t0)"/>
+      <rect x="20" y="18" width="230" height="98" rx="9" fill="#fff"/>
+      <path d="M34 40q8-12 14 0t14 0 14 0 14 0 14 0h108" fill="none" stroke="#dc2f86" stroke-width="4" stroke-linecap="round"/>
+      <rect x="20" y="96" width="230" height="20" fill="#ffd21f"/>
+      <rect x="62" y="56" width="146" height="50" rx="25" fill="#0f2440"/>
+      <g fill="#fff"><circle cx="90" cy="81" r="17"/><circle cx="180" cy="81" r="17"/></g>
+      <g fill="#0f2440"><circle cx="90" cy="81" r="6"/><circle cx="180" cy="81" r="6"/><path d="M88 64h4v7h-4zM88 91h4v7h-4zM73 79h7v4h-7zM100 79h7v4h-7zM178 64h4v7h-4zM178 91h4v7h-4zM163 79h7v4h-7zM190 79h7v4h-7z"/></g>
+      <path d="M118 66h34v30h-34z" fill="#e0261b"/>
+      <path d="M58 169l10-38h134l10 38z" fill="#0b3fae"/>
+      <g fill="#fff"><circle cx="86" cy="151" r="6"/><circle cx="184" cy="151" r="6"/><circle cx="118" cy="147" r="4"/><circle cx="152" cy="147" r="4"/></g>
+    </svg>
+    <h1 id="hello">Press Record</h1>
+    <p id="sub">Stop when you like, then record more. It all joins into one MP3.</p>
+    <button class="link" id="demo">Practise with made-up sounds</button>
+    <p id="home" hidden></p>
+    <button class="link" id="install" hidden>Put this on my Home Screen</button>
+  </div>
+  <style>
+  #toast{position:absolute;left:12px;right:12px;bottom:12px;margin:auto;width:fit-content;max-width:min(520px,calc(100% - 24px));background:var(--ink);color:var(--paper);border-radius:14px;padding:10px 16px;font-size:15px;display:flex;gap:14px;align-items:center;z-index:5}
+  #toast button{font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:32px}
+  </style>
+  <div id="toast" role="status" aria-live="polite" hidden><span></span><button hidden>Undo</button></div>
+</main>
+
+<style>
+#deck,#live{padding:12px 12px 20px;display:grid;gap:12px}
+.edit{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.edit .key{min-height:62px;font-size:16px}
+#bPaste{background:var(--mark)}
+.move{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2.1fr);gap:8px}
+.move.solo{grid-template-columns:minmax(0,1fr)}
+.move .key{min-height:86px;font-size:16px}
+.move.solo #rec{min-height:112px;font-size:28px}
+#rec{background:var(--rec);color:#fff;box-shadow:0 4px 0 #8f140c;font-size:20px;font-weight:700}
+#rec b{display:flex;align-items:center;gap:9px}
+#rec b::before{content:"";width:20px;height:20px;border-radius:50%;background:#fff}
+#rec small{font-size:14px;font-weight:500}
+#live{background:var(--rec);color:#fff}
+#live .top{display:flex;align-items:center;gap:14px}
+#clock{font-size:36px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;min-width:4.200ch}
+#live canvas{flex:1;height:52px;width:100%}
+#live .key{background:#fff;color:#0f2440;box-shadow:0 4px 0 #8f140c}
+#where{font-size:14px;margin:0}
+</style>
+<div id="deck" class="wrap">
+  <div class="edit">
+    <button class="key" id="bSel"><svg class="i"><use href="#sel"/></svg>Select</button>
+    <button class="key" id="bPaste"><svg class="i"><use href="#paste"/></svg>Paste</button>
+    <button class="key" id="bFile"><svg class="i"><use href="#file"/></svg>Add file</button>
+    <button class="key" id="bCut"><svg class="i"><use href="#cut"/></svg>Cut</button>
+    <button class="key" id="bCopy"><svg class="i"><use href="#copy"/></svg>Copy</button>
+    <button class="key" id="bDel"><svg class="i"><use href="#del"/></svg>Delete</button>
+    <button class="key" id="bNone"><svg class="i"><use href="#x"/></svg>Cancel</button>
+  </div>
+  <div class="move" id="move">
+    <button class="key" id="bStart"><svg class="i"><use href="#start"/></svg>Rewind</button>
+    <button class="key" id="bPlay"><svg class="i"><use href="#play"/></svg><span>Play</span></button>
+    <button class="key" id="rec"><b>Record</b><small id="recwhere"></small></button>
+  </div>
+</div>
+<div id="live" hidden>
+  <div class="top wrap"><span id="clock">0:00</span><canvas id="meter" aria-hidden="true"></canvas></div>
+  <p id="where" class="wrap"></p>
+  <div class="move wrap">
+    <button class="key" id="bAgain"><svg class="i"><use href="#again"/></svg>Restart</button>
+    <button class="key" id="bPause"><svg class="i"><use href="#pause"/></svg><span>Pause</span></button>
+    <button class="key" id="bDone" style="font-size:20px;font-weight:700"><svg class="i"><use href="#tick"/></svg>Done</button>
+  </div>
+</div>
+<input type="file" id="pick" accept="audio/*,.mp3,.m4a,.wav,.aac,.aif,.aiff,.flac,.ogg,.webm,.caf" multiple hidden aria-label="Add audio files">
+
+<style>
+dialog{border:0;border-radius:22px;background:var(--paper);color:var(--ink);width:min(440px,calc(100vw - 24px));padding:22px 20px 24px;margin:auto auto 12px}
+@media(min-width:760px){dialog{margin:auto}}
+dialog::backdrop{background:rgb(8 24 44/.6)}
+dialog h2{font-size:26px;line-height:1.1;margin:0 0 12px}
+dialog p{margin:0 0 14px}
+dialog .btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-top:18px}
+dialog .key{background:var(--deck);font-size:16px}
+dialog .go{background:var(--ink);color:var(--paper);font-weight:700}
+dialog .go:disabled{color:var(--paper);opacity:1}
+dialog label{display:block}
+#fname{width:100%;height:50px;border:2px solid var(--edge);border-radius:12px;background:var(--paper);padding:0 14px;margin:6px 0 14px;-webkit-user-select:text;user-select:text}
+.chk{display:flex!important;align-items:center;gap:12px;min-height:44px}
+.chk input{width:26px;height:26px;accent-color:var(--t0);flex:none}
+#prog{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:14px}
+#prog i{display:block;height:100%;width:0;background:var(--t0)}
+#facts{font-variant-numeric:tabular-nums}
+#note{margin:12px 0 0;color:var(--soft);font-size:15px}
+#note:empty{display:none}
+#suno{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:700;text-underline-offset:3px}
+</style>
+<dialog id="dSave" aria-labelledby="hs">
+  <h2 id="hs">Save as MP3</h2>
+  <label for="fname">File name</label>
+  <input id="fname" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80">
+  <label class="chk"><input type="checkbox" id="level" checked>Even out loud and quiet pieces</label>
+  <div id="prog" role="progressbar" aria-label="Making the MP3"><i></i></div>
+  <p id="note" role="status"></p>
+  <a id="suno" href="https://suno.com/create" target="_blank" rel="noopener" hidden>Open Suno</a>
+  <div class="btns"><button class="key" id="sClose">Back</button><button class="key go" id="sGo" disabled>Making it…</button></div>
+</dialog>
+<dialog id="dAsk" aria-labelledby="ha">
+  <h2 id="ha">Start this take over?</h2>
+  <p id="askp">What you just recorded will be thrown away. Everything already in your strip stays.</p>
+  <div class="btns"><button class="key" id="aNo">Keep going</button><button class="key go" id="aYes">Start over</button></div>
+</dialog>
+<dialog id="dMic" aria-labelledby="hm">
+  <h2 id="hm">The microphone is off here</h2>
+  <p id="micp"></p>
+  <div class="btns"><button class="key" id="mFile">Add a file</button><button class="key go" id="mOk">OK</button></div>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SR = 44100, BK = 256, FADE = 132;             // sample rate, samples per waveform bucket, 3 ms fade at joins
+const GUT = 46, PAD = 12, PITCH = 78, CH = 64, TOP = 22;      // row layout in px
+const ZOOMS = [2, 5, 10, 20, 40];                   // seconds per row
+const claudeUse = name => window.claude?.use ? Promise.resolve(window.claude.use(name)).catch(() => null) : Promise.resolve(null);
+const inClaude = !!window.claude?.use;
+
+/* ---------- state ---------- */
+// The strip is a list of pieces {s: source id, a, b}. Audio itself is never changed, so every edit is undoable.
+const src = new Map();
+let clips = [], cur = 0, sel = null, board = null, undo = [], redo = [], zoom = 2, level = true, nextHue = 0;
+const total = (c = clips) => c.reduce((n, k) => n + k.b - k.a, 0);
+const fmt = (n, d = 0) => { const t = Math.max(0, n / SR), f = 10 ** d, r = Math.floor(t * f + 1e-6) / f, m = Math.floor(r / 60), s = (r - m * 60).toFixed(d); return m + ':' + s.padStart(d ? 3 + d : 2, '0'); };
+
+const tidy = c => { const o = []; for (const k of c) { if (k.b <= k.a) continue; const p = o[o.length - 1]; if (p && p.s === k.s && p.b === k.a) o[o.length - 1] = { ...p, b: k.b }; else o.push({ ...k }); } return o; };
+const slice = (c, a, b) => { const o = []; let at = 0; for (const k of c) { const n = k.b - k.a, x = Math.max(a, at), y = Math.min(b, at + n); if (y > x) o.push({ s: k.s, a: k.a + x - at, b: k.a + y - at }); at += n; } return o; };
+const splice = (a, b, put) => tidy([...slice(clips, 0, a), ...put, ...slice(clips, b, Infinity)]);
+
+function commit(next, at) {
+  stop();
+  undo.push({ clips, cur }); if (undo.length > 200) undo.shift();
+  redo = []; clips = next; cur = Math.min(at, total()); sel = null;
+  changed();
+}
+function step(from, to) {
+  if (!from.length) return;
+  stop(); to.push({ clips, cur });
+  ({ clips, cur } = from.pop()); sel = null; changed();
+}
+function changed() { layout(); keep(); }
+function drop(put) {                                 // insert pieces at the cursor, or over the selection
+  const a = sel ? sel.a : cur, b = sel ? sel.b : cur;
+  commit(splice(a, b, put), a + total(put)); reveal();
+}
+
+/* ---------- saving work in the browser ---------- */
+let db = null, chain = Promise.resolve();
+const openDb = () => new Promise(ok => { try { const r = indexedDB.open('one-long-take', 1); r.onupgradeneeded = () => { r.result.createObjectStore('src'); r.result.createObjectStore('kv'); r.result.createObjectStore('rec'); }; r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => ok(null); } catch { ok(null); } });
+const tx = (store, fn, mode = 'readwrite') => new Promise((ok, no) => { if (!db) return ok(undefined); try { const t = db.transaction(store, mode), r = fn(t.objectStore(store)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); } catch (e) { no(e); } });
+let warned = false;
+const queue = fn => chain = chain.then(fn).catch(() => { if (!warned) { warned = true; toast('This browser is out of room to keep your work. Save the MP3 before you close.'); } });
+const keep = () => { const v = { clips, cur, zoom, level, nextHue, name: $('fname').value }; queue(() => tx('kv', s => s.put(v, 'doc'))); };
+
+/* ---------- sources ---------- */
+function addSource(ch, hue = nextHue++ % 5, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), store = true) {
+  const len = ch[0].length, peaks = new Uint16Array(Math.ceil(len / BK)); let top = 0;
+  for (const c of ch) for (let i = 0, p = 0; p < peaks.length; p++) { let m = 0; for (const e = Math.min(len, i + BK); i < e; i++) { const v = c[i] < 0 ? -c[i] : c[i]; if (v > m) m = v; } if (m > peaks[p]) peaks[p] = m; if (m > top) top = m; }
+  const gain = top > 330 ? Math.min(6, 30000 / top) : 1;
+  src.set(id, { ch, len, peaks, gain, hue });
+  if (store) queue(() => tx('src', s => s.put({ ch, hue }, id)));
+  return { s: id, a: 0, b: len };
+}
+const gainOf = s => level ? s.gain : 1;
+async function decode(buf) {
+  const a = await new OfflineAudioContext(1, 1, SR).decodeAudioData(buf);
+  if (!a.length) throw Error('empty');
+  let L = a.getChannelData(0), R = a.numberOfChannels > 1 ? a.getChannelData(1) : null;
+  if (R) { let same = true; for (let i = 0; i < L.length; i += 7) if (Math.abs(L[i] - R[i]) > 1e-4) { same = false; break; } if (same) R = null; }
+  const to16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const v = f[i]; o[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : v * 32767; } return o; };
+  return R ? [to16(L), to16(R)] : [to16(L)];
+}
+// Mix a stretch of the strip into plain samples.
+function render(pos, n, chans, list = clips) {
+  const out = Array.from({ length: chans }, () => new Float32Array(n)); let at = 0;
+  for (const k of list) {
+    const m = k.b - k.a;
+    if (at >= pos + n) break;
+    if (at + m > pos) {
+      const s = src.get(k.s), g = gainOf(s) / 32768, x = Math.max(pos, at), y = Math.min(pos + n, at + m);
+      for (let c = 0; c < chans; c++) {
+        const d = s.ch[Math.min(c, s.ch.length - 1)], o = out[c];
+        for (let i = x; i < y; i++) { const h = i - at, e = Math.min(h, m - 1 - h); o[i - pos] = d[k.a + h] * g * (e < FADE ? e / FADE : 1); }
+      }
+    }
+    at += m;
+  }
+  return out;
+}
+const channels = () => clips.some(k => src.get(k.s).ch.length > 1) ? 2 : 1;
+
+/* ---------- drawing the strip ---------- */
+const rowsEl = $('rows'), tape = $('tape'), rows = [], seen = new Set();
+let W = 300, spr = SR * 10, ink = {};
+const eye = new IntersectionObserver(es => { for (const e of es) { const i = +e.target.dataset.i; if (e.isIntersecting) { seen.add(i); draw(i); } else { seen.delete(i); const c = e.target.firstChild; c.width = c.height = 0; } } }, { root: tape, rootMargin: '200px' });
+function colours() { const p = document.createElement('i'); document.body.append(p); for (const k of ['t0', 't1', 't2', 't3', 't4', 'mark', 'line', 'ink']) { p.style.color = `var(--${k})`; ink[k] = getComputedStyle(p).color; } p.remove(); }
+function layout() {
+  const n = total(), has = n > 0;
+  $('empty').hidden = has; tape.hidden = $('bar').hidden = !has;
+  spr = ZOOMS[zoom] * SR; W = Math.max(100, rowsEl.clientWidth - GUT - PAD);
+  const want = has ? Math.floor(n / spr) + 1 : 0;
+  while (rows.length < want) { const r = document.createElement('div'); r.className = 'row'; r.dataset.i = rows.length; r.append(document.createElement('canvas'), document.createElement('span')); rowsEl.append(r); rows.push(r); eye.observe(r); }
+  while (rows.length > want) { const r = rows.pop(); eye.unobserve(r); seen.delete(rows.length); r.remove(); }
+  rows.forEach((r, i) => r.lastChild.textContent = fmt(i * spr));
+  paint();
+}
+function paint() {
+  seen.forEach(draw); marks();
+  const has = total() > 0;
+  $('zo').disabled = zoom === ZOOMS.length - 1; $('zi').disabled = !zoom;
+  // Show only the keys that do something right now.
+  const show = (id, on) => { $(id).hidden = !on; $(id).disabled = !on; };
+  show('bCut', !!sel); show('bCopy', !!sel); show('bDel', !!sel); show('bNone', !!sel);
+  show('bSel', has && !sel); show('bPaste', !!board && !sel); show('bFile', !sel);
+  show('bStart', has); show('bPlay', has); $('move').classList.toggle('solo', !has);
+  show('save', has); show('new', has); $('brand').hidden = has;
+  show('bUndo', undo.length > 0); show('bRedo', redo.length > 0);
+  $('recwhere').textContent = whereTo();
+}
+const whereTo = () => sel ? 'over the selection' : !total() ? 'tap to start' : cur >= total() ? 'adds to the end' : 'goes in at ' + fmt(cur);
+function draw(i) {
+  const c = rows[i]?.firstChild; if (!c) return;
+  const d = Math.min(3, devicePixelRatio || 1), g = c.getContext('2d');
+  c.width = Math.round(W * d); c.height = CH * d; c.style.width = W + 'px'; g.scale(d, d);
+  const r0 = i * spr, n = total(), x = s => (s - r0) / spr * W;
+  if (sel && sel.b > r0 && sel.a < r0 + spr) { const a = Math.max(0, x(sel.a)), b = Math.min(W, x(sel.b)); g.fillStyle = ink.mark; g.fillRect(a, 0, b - a, CH); }
+  const STEP = 4, per = spr / W * STEP; let k = 0, at = 0;
+  while (k < clips.length && at + clips[k].b - clips[k].a <= r0) { at += clips[k].b - clips[k].a; k++; }
+  for (let px = 0; px < W - 1; px += STEP) {
+    const s0 = r0 + px / STEP * per, s1 = Math.min(n, s0 + per); if (s0 >= n) break;
+    while (k < clips.length - 1 && at + clips[k].b - clips[k].a <= s0) { at += clips[k].b - clips[k].a; k++; }
+    const p = clips[k], s = src.get(p.s), f = Math.floor((p.a + s0 - at) / BK), t = Math.max(f + 1, Math.ceil((Math.min(p.b, p.a + s1 - at)) / BK));
+    let m = 0; for (let q = f; q < t && q < s.peaks.length; q++) if (s.peaks[q] > m) m = s.peaks[q];
+    const h = Math.max(3, Math.min(1, m * gainOf(s) / 32768) ** .8 * (CH - 4));
+    g.fillStyle = ink['t' + s.hue]; g.fillRect(px, (CH - h) / 2, 3, h);
+  }
+}
+function spot(s, end) { let r = Math.floor(s / spr), x = (s - r * spr) / spr; if (end && x === 0 && r > 0) { r--; x = 1; } return [GUT + x * W, TOP + r * PITCH]; }
+const put = (el, [x, y]) => el.style.transform = `translate(${x}px,${y}px)`;
+function marks() {
+  $('now').textContent = fmt(sel && !playing ? sel.b - sel.a : cur, 1);
+  $('tot').textContent = sel && !playing ? 'selected' : 'of ' + fmt(total());
+  $('cur').hidden = !!sel && !playing;
+  put($('cur'), spot(cur)); $('ga').hidden = $('gb').hidden = !sel;
+  if (sel) { put($('ga'), spot(sel.a).map((v, i) => i ? v - 9 : v)); put($('gb'), spot(sel.b, true).map((v, i) => i ? v - 9 : v)); }
+}
+function reveal(smooth = true) { const y = spot(cur)[1], h = tape.clientHeight; if (y < tape.scrollTop + 4 || y + PITCH > tape.scrollTop + h) tape.scrollTo({ top: Math.max(0, y - h * .3), behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
+
+/* ---------- touch: tap, drag, double-tap ---------- */
+const sampleAt = (cx, cy) => { const b = rowsEl.getBoundingClientRect(), r = Math.floor((cy - b.top - TOP) / PITCH); if (r < 0) return 0; if (r >= rows.length) return total(); return Math.round(Math.min(total(), (r + Math.min(1, Math.max(0, (cx - b.left - GUT) / W))) * spr)); };
+const fingers = new Map(); let pinch = 0;
+const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+let drag = null, lastTap = { t: 0 }, roll = 0;
+rowsEl.addEventListener('pointerdown', e => {
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) { drag = null; pinch = gap(); return; }
+  if (e.button || drag || fingers.size > 2) return;
+  const g = e.target.closest('.grab');
+  if (g) { drag = { id: e.pointerId, fix: g.id === 'ga' ? sel.b : sel.a, on: true }; e.preventDefault(); }
+  else drag = { id: e.pointerId, fix: sampleAt(e.clientX, e.clientY), x: e.clientX, y: e.clientY, on: false };
+  drag.ox = drag.oy = 0;
+  if (g) {                                           // keep hold of the handle where the thumb landed, so it never jumps
+    const b = rowsEl.getBoundingClientRect(), [x, y] = spot(g.id === 'ga' ? sel.a : sel.b, g.id === 'gb');
+    drag.ox = b.left + x - e.clientX; drag.oy = b.top + y + PITCH / 2 - e.clientY;
+  }
+  drag.px = e.clientX + drag.ox; drag.py = e.clientY + drag.oy;
+  if (g) rowsEl.setPointerCapture(e.pointerId);
+});
+const pull = () => { const s = sampleAt(drag.px, drag.py), a = Math.min(s, drag.fix), b = Math.max(s, drag.fix); if (b > a) { sel = { a, b }; cur = a; } paint(); };
+rowsEl.addEventListener('pointermove', e => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && fingers.size === 2) { const d = gap(), f = d / pinch; if (f > 1.45 || f < .69) { pinch = d; setZoom(zoom + (f > 1 ? -1 : 1)); } return; }
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.px = e.clientX + drag.ox; drag.py = e.clientY + drag.oy;
+  if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return; drag.on = true; stop(); rowsEl.setPointerCapture(e.pointerId); }
+  pull(); if (!roll) roll = requestAnimationFrame(edge);
+});
+function edge() {                                    // scroll when a drag reaches the top or bottom
+  roll = 0; if (!drag?.on) return;
+  const b = tape.getBoundingClientRect(), v = drag.py < b.top + 36 ? -7 : drag.py > b.bottom - 36 ? 7 : 0;
+  if (v) { tape.scrollTop += v; pull(); roll = requestAnimationFrame(edge); }
+}
+function grabPiece(s) {                              // select the whole piece at this spot
+  stop(); let at = 0;
+  for (const k of clips) { const n = k.b - k.a; if (s < at + n || at + n === total()) { sel = { a: at, b: at + n }; cur = at; break; } at += n; }
+  paint(); reveal();
+}
+function letGo(e) {
+  fingers.delete(e.pointerId); if (fingers.size < 2) pinch = 0;
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (d.on) { keep(); return; }
+  if (e.type === 'pointercancel') return;
+  const s = d.fix, again = e.timeStamp - lastTap.t < 380 && Math.hypot(d.x - lastTap.x, d.y - lastTap.y) < 28;
+  lastTap = { t: again ? 0 : e.timeStamp, x: d.x, y: d.y };
+  if (again) return grabPiece(s);
+  const was = playing; stop(); sel = null; cur = s; paint(); keep();
+  if (was && s < total()) play();
+}
+rowsEl.addEventListener('pointerup', letGo); rowsEl.addEventListener('pointercancel', letGo);
+rowsEl.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault());   // stop iPhone zooming the whole page
+
+/* ---------- playing ---------- */
+let ctx = null, playing = null;
+const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} };
+async function play() {
+  if (!total()) return;
+  session('playback');                               // lets an iPhone play sound with silent mode on, where allowed
+  if (!ctx) { try { ctx = new AudioContext({ sampleRate: SR }); } catch { ctx = new AudioContext(); } }
+  const p = playing = { from: sel ? sel.a : cur >= total() ? 0 : cur, end: sel ? sel.b : total(), nodes: new Set(), ch: channels(), loop: !!sel };
+  p.pos = p.from; cur = p.from; playKey();
+  try { if (ctx.state !== 'running') await ctx.resume(); } catch {}
+  if (playing !== p) return;
+  p.t0 = p.next = ctx.currentTime + .06; feed(p); p.timer = setInterval(() => feed(p), 250); tick();
+}
+function feed(p) {
+  while (p.pos < p.end && p.next < ctx.currentTime + 2.5) {
+    const n = Math.min(SR >> 1, p.end - p.pos), b = ctx.createBuffer(p.ch, n, SR);
+    render(p.pos, n, p.ch).forEach((d, c) => b.copyToChannel(d, c));
+    const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(p.next); p.nodes.add(s); s.onended = () => p.nodes.delete(s);
+    p.pos += n; p.next += n / SR;
+  }
+}
+function tick() {
+  const p = playing; if (!p) return;
+  cur = Math.min(p.end, Math.max(p.from, Math.round(p.from + (ctx.currentTime - p.t0) * SR)));
+  marks(); if (!drag) reveal(false);
+  if (cur >= p.end) { stop(); if (sel) cur = sel.a; paint(); keep(); } else requestAnimationFrame(tick);
+}
+function stop() { const p = playing; if (!p) return; playing = null; clearInterval(p.timer); for (const n of p.nodes) { try { n.onended = null; n.stop(); } catch {} } playKey(); paint(); }
+function playKey() { $('bPlay').querySelector('use').setAttribute('href', playing ? '#pause' : '#play'); $('bPlay').querySelector('span').textContent = playing ? 'Pause' : 'Play'; $('bPlay').classList.toggle('down', !!playing); }
+
+/* ---------- recording ---------- */
+let R = null;
+async function record() {
+  if (R) return; stop();
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return noMic();
+  R = { bars: [], secs: 0 }; $('rec').disabled = true;
+  try {
+    session('play-and-record');
+    // Phone-call clean-up is off on purpose: it chews up humming, singing and instruments.
+    R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { R = null; $('rec').disabled = false; session('auto'); return noMic(e); }
+  const t = R.stream.getAudioTracks()[0];
+  t.onended = () => R && finish();                   // a phone call or unplugged mic ends the take but keeps it
+  t.onmute = () => R && R.mr?.state === 'recording' && toast('The phone paused the mic. Check the last bit when you finish.');
+  try { const c = R.ctx = new AudioContext(); c.resume?.().catch(() => {}); R.an = c.createAnalyser(); R.an.fftSize = 2048; c.createMediaStreamSource(R.stream).connect(R.an); } catch { R.an = null; }
+  navigator.wakeLock?.request('screen').then(l => { if (R) R.lock = l; else l.release(); }).catch(() => {});
+  $('where').textContent = !total() ? 'Keep this screen open while you record.' : sel ? 'This will replace the selected part.' : cur >= total() ? 'This goes on the end.' : `This goes in at ${fmt(cur)}.`;
+  $('deck').hidden = true; $('live').hidden = false; document.querySelector('header').inert = document.querySelector('main').inert = true;
+  $('rec').disabled = false; hello(true); roll1(); meter();
+}
+function hello(on) { $('empty').classList.toggle('on', on); $('hello').textContent = on ? 'Recording' : 'Press Record'; $('sub').textContent = on ? 'Tap Done when you have finished.' : 'Stop when you like, then record more. It all joins into one MP3.'; }
+function roll1() {                                   // begin, or begin again, on the open mic
+  const r = R; r.id = Date.now(); r.chunks = []; r.bars = []; r.secs = 0; r.since = performance.now(); r.n = 0;
+  const mr = r.mr = new MediaRecorder(r.stream, { audioBitsPerSecond: 256000 });
+  queue(() => tx('rec', s => s.clear()));
+  mr.ondataavailable = e => { if (r.mr !== mr || !e.data.size) return; r.chunks.push(e.data); const k = r.n++, b = e.data; queue(async () => { const buf = await b.arrayBuffer(); return tx('rec', s => s.put({ buf, type: mr.mimeType }, k)); }); };
+  mr.start(2000); pauseKey();
+}
+const elapsed = () => R.secs + (R.mr.state === 'recording' ? (performance.now() - R.since) / 1000 : 0);
+function pauseRec(on) { const m = R?.mr; if (!m) return; if (on && m.state === 'recording') { R.secs = elapsed(); m.pause(); } else if (!on && m.state === 'paused') { m.resume(); R.since = performance.now(); } pauseKey(); }
+function pauseKey() { const p = R.mr.state === 'paused'; $('bPause').querySelector('use').setAttribute('href', p ? '#play' : '#pause'); $('bPause').querySelector('span').textContent = p ? 'Resume' : 'Pause'; $('bPause').classList.toggle('down', p); }
+function again() { const old = R.mr; R.mr = null; try { old.stop(); } catch {} roll1(); }
+async function finish() {
+  const r = R; if (!r || r.ending) return; r.ending = true; $('bDone').disabled = true;
+  await new Promise(ok => { if (r.mr.state === 'inactive') return ok(); r.mr.onstop = ok; r.mr.stop(); setTimeout(ok, 4000); });
+  r.stream.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); }); r.ctx?.close().catch(() => {}); r.lock?.release().catch(() => {});
+  R = null; session('playback'); hello(false);
+  $('live').hidden = true; $('deck').hidden = false; $('bDone').disabled = false; document.querySelector('header').inert = document.querySelector('main').inert = false;
+  try {
+    const p = addSource(await decode(await new Blob(r.chunks, { type: r.mr.mimeType }).arrayBuffer()));
+    drop([p]); queue(() => tx('rec', s => s.clear()));
+  } catch { toast(r.secs + r.chunks.length < 2 ? 'That was too short to keep.' : 'That take could not be read. Reload the page to try it again.'); }
+}
+function meter() {
+  if (!R || R.ending) return;
+  const c = $('meter'), g = c.getContext('2d'), d = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  if (R.mr?.state === 'recording') {
+    let m = .02; if (R.an) { const b = R.buf ||= new Float32Array(2048); R.an.getFloatTimeDomainData(b); for (const v of b) if (Math.abs(v) > m) m = Math.abs(v); }
+    R.hold = Math.max(R.hold || 0, m); const n = performance.now(); if (n - (R.last || 0) > 60) { R.bars.push(R.hold); R.hold = 0; R.last = n; if (R.bars.length > 400) R.bars.shift(); }
+  }
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.fillStyle = '#fff';
+  const n = Math.floor(w / 5), b = R.bars.slice(-n); b.forEach((v, i) => { const y = Math.max(3, Math.min(1, v * 1.6) ** .6 * h); g.fillRect((n - b.length + i) * 5, (h - y) / 2, 3, y); });
+  if (R.mr) $('clock').textContent = fmt(elapsed() * SR); requestAnimationFrame(meter);
+}
+function noMic(e) {
+  $('micp').textContent = e?.name === 'NotFoundError' ? 'No microphone was found on this device.' :
+    inClaude ? 'If you just tapped Allow, press Record once more. If nothing asked, you may be inside the Claude app, which blocks the mic: open this page in Safari or Chrome instead.' :
+    'Allow the microphone for this site in your browser settings, then press Record again.';
+  $('dMic').showModal();
+}
+
+/* ---------- adding files ---------- */
+async function addFiles(files) {
+  const put = []; let bad = 0; toast('Reading your audio…', false, 60000);
+  for (const f of files) { try { put.push(addSource(await decode(await f.arrayBuffer()))); } catch { bad++; } }
+  if (put.length) { drop(put); toast(put.length > 1 ? `Added ${put.length} files.` : `Added ${fmt(total(put))}.`); }
+  if (bad) toast(bad === 1 ? 'One file could not be read. Try an MP3, M4A or WAV.' : `${bad} files could not be read. Try MP3, M4A or WAV.`);
+}
+
+/* ---------- making the MP3 ---------- */
+let job = 0, mp3 = null, saver = null; claudeUse('downloads').then(d => saver = d);
+function encoder(ch) {
+  const kbps = 192;
+  const local = () => new Promise((ok, no) => { if (window.lamejs) return ok(); const s = document.createElement('script'); s.src = 'lame.js'; s.onload = ok; s.onerror = no; document.head.append(s); }).then(() => {
+    const e = new lamejs.Mp3Encoder(ch, SR, kbps), parts = [];
+    return { push: async (L, R) => { const o = R ? e.encodeBuffer(L, R) : e.encodeBuffer(L); if (o.length) parts.push(new Uint8Array(o)); await new Promise(r => setTimeout(r)); }, end: async () => { const o = e.flush(); if (o.length) parts.push(new Uint8Array(o)); return new Blob(parts, { type: 'audio/mpeg' }); }, kill() {} };
+  });
+  return new Promise(ok => {
+    let w; try { w = new Worker('mp3-worker.js'); } catch { return ok(local()); }
+    let wait = null, lost = null;
+    const ask = (m, t) => new Promise((y, n) => { wait = y; lost = n; w.postMessage(m, t); });
+    w.onmessage = ({ data }) => wait?.(data);
+    w.onerror = e => { e.preventDefault?.(); if (lost) lost(Error('encoder')); };
+    const api = { push: (L, R) => ask({ t: 'data', L, R }, R ? [L.buffer, R.buffer] : [L.buffer]), end: async () => { const b = (await ask({ t: 'end' })).blob; w.terminate(); return b; }, kill: () => w.terminate() };
+    w.postMessage({ t: 'start', ch, kbps });
+    api.push(new Int16Array(0), ch > 1 ? new Int16Array(0) : undefined).then(() => ok(api), () => { w.terminate(); ok(local()); });
+  });
+}
+async function make() {
+  const me = ++job, n = total(), ch = channels(), list = clips; mp3 = null;
+  const bar = $('prog').firstChild, go = $('sGo'); $('prog').hidden = false; bar.style.width = '0'; go.disabled = true; go.textContent = 'Making it…'; $('note').textContent = ''; $('suno').hidden = true;
+  const to16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const v = f[i]; o[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : v * 32767; } return o; };
+  try {
+    const e = await encoder(ch), N = 1152 * 40;
+    for (let p = 0; p < n; p += N) { if (me !== job) return e.kill(); await e.push(...render(p, Math.min(N, n - p), ch, list).map(to16)); bar.style.width = Math.min(100, (p + N) / n * 100) + '%'; }
+    const b = await e.end(); if (me !== job) return; mp3 = b;
+    $('prog').hidden = true; go.disabled = false; go.textContent = 'Save MP3';
+    $('note').textContent = `${fmt(n)} long, ${(b.size / 1048576).toFixed(1)} MB.` + (n > 480 * SR ? ' That is over 8 minutes, which is more than some Suno plans accept.' : n > 60 * SR ? ' Suno limits upload length by plan, so check yours if it refuses the file.' : '');
+  } catch { if (me === job) { $('prog').hidden = true; $('note').textContent = 'The MP3 could not be made. Close other apps and try again.'; go.textContent = 'Try again'; go.disabled = false; } }
+}
+const safe = () => ($('fname').value.trim().replace(/\.mp3$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, '') || 'one-long-take') + '.mp3';
+async function saveOut() {
+  if (!mp3) return make();
+  const name = safe(), note = $('note');
+  if (inClaude) {
+    if (!saver) { note.textContent = 'Saving is not available in this view. Open the page in your browser.'; return; }
+    try { await saver.save({ filename: name, data: mp3 }); note.textContent = 'Saved. Now upload it in Suno.'; $('suno').hidden = false; } catch (e) { note.textContent = e?.code === 'declined' ? 'Not saved. Press Save MP3 to try again.' : 'Saving did not work here. Open the page in Safari or Chrome.'; }
+    return;
+  }
+  const f = new File([mp3], name, { type: 'audio/mpeg' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); note.textContent = 'Done. If you chose Save to Files, pick it from there in Suno.'; $('suno').hidden = false; return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(mp3); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  note.textContent = 'Saved to your downloads. Now upload it in Suno.'; $('suno').hidden = false;
+}
+
+/* ---------- little message bar ---------- */
+let tt = 0;
+function toast(msg, withUndo = false, ms = 4200) { const t = $('toast'); t.firstChild.textContent = msg; t.lastChild.hidden = !withUndo; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, withUndo ? 8000 : ms); }
+
+/* ---------- made-up sounds to practise on ---------- */
+function demo() {
+  const tune = (notes, len, buzz) => { const n = Math.round(notes.length * len * SR), o = new Int16Array(n); let ph = 0; for (let i = 0; i < n; i++) { const t = i / SR, k = Math.floor(t / len), u = t - k * len, f = 220 * 2 ** (notes[k] / 12); ph += 2 * Math.PI * f * (1 + .006 * Math.sin(t * 34)) / SR; const env = Math.min(1, u * 30) * Math.exp(-u * (buzz ? 5 : 2.2)); o[i] = 15000 * env * (Math.sin(ph) + buzz * Math.sin(2 * ph) * .5 + .25 * Math.sin(3 * ph)) / (1.3 + buzz * .5); } return [o]; };
+  commit([addSource(tune([0, 3, 7, 5, 3, 10, 7, 3, 5, 0], .62, 0)), addSource(tune([12, 12, 10, 7, 12, 15, 10, 7, 5, 7, 3, 0, 3, 5, 7, 7], .4, 1)), addSource(tune([0, -5, 3, -2, 5, 0], 1.1, .3))], 0);
+  toast('Three made-up pieces. Drag across one to select.');
+}
+
+/* ---------- keys ---------- */
+const copy = () => { board = slice(clips, sel.a, sel.b); };
+const act = {
+  bUndo: () => step(undo, redo), bRedo: () => step(redo, undo),
+  bCut: () => { copy(); const n = sel.b - sel.a; commit(splice(sel.a, sel.b, []), sel.a); toast(`Cut ${fmt(n, 1)}. Tap where it goes, then Paste.`); },
+  bCopy: () => { copy(); const e = sel.b, n = e - sel.a; stop(); sel = null; cur = e; paint(); toast(`Copied ${fmt(n, 1)}. Tap where it goes, then Paste.`); },
+  bPaste: () => drop(board),
+  bDel: () => { commit(splice(sel.a, sel.b, []), sel.a); toast('Deleted.', true); },
+  bFile: () => $('pick').click(),
+  bSel: () => { grabPiece(cur); toast('Drag the two dots to change what is picked.'); },
+  bNone: () => { stop(); sel = null; paint(); keep(); },
+  bStart: () => { const p = playing; stop(); sel = null; cur = 0; paint(); reveal(); if (p) play(); },
+  bPlay: () => { if (playing) { stop(); keep(); } else play(); },
+  rec: record, bPause: () => pauseRec(R.mr.state === 'recording'), bDone: finish,
+  bAgain: () => { if (elapsed() < 3) return again(); R.was = R.mr.state; pauseRec(true); $('dAsk').showModal(); },
+  aNo: () => $('dAsk').close(), aYes: () => { R.was = 'paused'; $('dAsk').close(); again(); },
+  new: () => { commit([], 0); $('fname').value = ''; keep(); toast('Cleared.', true); },
+  save: () => { stop(); if (!$('fname').value) $('fname').value = 'one-long-take'; $('level').checked = level; $('dSave').showModal(); make(); },
+  sClose: () => $('dSave').close(), sGo: saveOut,
+  mOk: () => $('dMic').close(), mFile: () => { $('dMic').close(); $('pick').click(); },
+  zi: () => setZoom(zoom - 1), zo: () => setZoom(zoom + 1), demo
+};
+for (const [id, fn] of Object.entries(act)) $(id).addEventListener('click', fn);
+function setZoom(z) { zoom = Math.max(0, Math.min(ZOOMS.length - 1, z)); layout(); reveal(false); keep(); }
+$('toast').lastChild.addEventListener('click', () => { $('toast').hidden = true; step(undo, redo); });
+$('dAsk').addEventListener('close', () => { if (R?.was === 'recording') pauseRec(false); if (R) R.was = null; });
+$('dSave').addEventListener('close', () => { job++; mp3 = null; keep(); });
+$('level').addEventListener('change', e => { level = e.target.checked; paint(); keep(); make(); });
+$('pick').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); if (!R && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
+addEventListener('keydown', e => {
+  if (R || document.querySelector('dialog[open]') || e.target.matches('input')) return;
+  const k = e.key.toLowerCase(), m = e.metaKey || e.ctrlKey, hit = id => { e.preventDefault(); if (!$(id).disabled) act[id](); };
+  if (m && k === 'z') return hit(e.shiftKey ? 'bRedo' : 'bUndo');
+  if (m && k === 'x') return hit('bCut'); if (m && k === 'c') return hit('bCopy'); if (m && k === 'v') return hit('bPaste');
+  if (m && k === 'a' && total()) { e.preventDefault(); stop(); sel = { a: 0, b: total() }; cur = 0; return paint(); }
+  if (k === ' ' && !e.target.closest('button')) return hit('bPlay');
+  if (k === 'delete' || k === 'backspace') return hit('bDel');
+  if ((k === 'arrowleft' || k === 'arrowright') && total()) {
+    e.preventDefault(); stop(); const d = (k === 'arrowleft' ? -1 : 1) * SR / 10;
+    if (e.shiftKey) { const f = sel ? (sel.fix ?? sel.a) : cur, h = Math.max(0, Math.min(total(), (sel ? (sel.head ?? sel.b) : cur) + d)); sel = h === f ? null : { a: Math.min(f, h), b: Math.max(f, h), fix: f, head: h }; cur = sel ? sel.a : f; }
+    else { cur = Math.max(0, Math.min(total(), (sel ? sel.a : cur) + d)); sel = null; }
+    paint(); reveal();
+  }
+});
+addEventListener('beforeunload', e => { if (R) e.preventDefault(); });
+const resize = new ResizeObserver(() => layout()); resize.observe(tape);
+const recolour = () => { colours(); seen.forEach(draw); };
+matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', recolour);
+const themed = new MutationObserver(recolour); themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ---------- Home Screen help ---------- */
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+$('mute').hidden = !ios;
+if (!inClaude && !installed && ios) { $('home').hidden = false; $('home').textContent = 'Keep it on your phone: tap Share, then Add to Home Screen.'; }
+let ask = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; if (!inClaude) $('install').hidden = false; });
+$('install').addEventListener('click', () => { ask?.prompt(); $('install').hidden = true; });
+
+/* ---------- start-up: bring back the last session ---------- */
+(async () => {
+  colours(); layout();
+  db = await openDb();
+  try {
+    const d = await tx('kv', s => s.get('doc'), 'readonly');
+    if (d && !undo.length) {
+      const ids = await tx('src', s => s.getAllKeys(), 'readonly') || [], need = new Set(d.clips.map(k => k.s));
+      for (const id of ids) { if (!need.has(id)) { queue(() => tx('src', s => s.delete(id))); continue; } const v = await tx('src', s => s.get(id), 'readonly'); if (v) addSource(v.ch, v.hue, id, false); }
+      if (!undo.length) { clips = d.clips.filter(k => src.has(k.s)); cur = Math.min(d.cur, total()); zoom = d.zoom ?? 2; level = d.level ?? true; nextHue = d.nextHue || 0; $('fname').value = d.name || ''; layout(); reveal(false); }
+    }
+    const left = await tx('rec', s => s.getAll(), 'readonly');
+    if (left?.length) {                              // the page closed mid-recording: rescue what was caught
+      try { const p = addSource(await decode(await new Blob(left.map(l => l.buf), { type: left[0].type }).arrayBuffer())); sel = null; cur = total(); drop([p]); toast(`Got back ${fmt(total([p]))} from a recording that was cut off.`); } catch {}
+      queue(() => tx('rec', s => s.clear()));
+    }
+  } catch {}
+  navigator.storage?.persist?.().catch(() => {});
+  if (!inClaude && window.top === window && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+}
+</script>
+</body>
+</html>
